@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>清除缓存 · 工作台</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1b402e; color: #f2f6f3; display: grid; place-items: center; min-height: 100vh; margin: 0; text-align: center; padding: 24px; }
+    .box { max-width: 420px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    p { font-size: 15px; line-height: 1.7; opacity: .85; margin: 8px 0; }
+    .status { margin-top: 20px; font-size: 14px; opacity: .7; }
+    a { color: #a8e6c3; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>正在清除旧版本缓存</h1>
+    <p>这一步会移除浏览器里缓存的旧代码，不会删除你的任何数据。</p>
+    <p class="status" id="status">处理中…</p>
+    <p id="done" style="display:none"><a href="/?install=portrait-photo-v2#/weight">点此返回工作台</a></p>
+  </div>
+  <script>
+    (async function () {
+      const status = document.getElementById('status');
+      const done = document.getElementById('done');
+      try {
+        // 1. 注销所有 Service Worker
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const reg of regs) await reg.unregister();
+          status.textContent = '已注销旧版本 Service Worker';
+        }
+        // 2. 删除所有 Cache Storage 缓存
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+          status.textContent = '已删除 ' + keys.length + ' 项缓存';
+        }
+        status.textContent = '清理完成，3 秒后自动返回工作台…';
+        done.style.display = 'block';
+        setTimeout(function () {
+          location.replace('/?install=portrait-photo-v2#/weight');
+        }, 3000);
+      } catch (e) {
+        status.textContent = '清理出错：' + e.message;
+        done.style.display = 'block';
+      }
+    })();
+  </script>
+</body>
+</html>
