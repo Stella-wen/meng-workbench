@@ -10,6 +10,7 @@ import type {
   Theme,
   WorkCard,
 } from './types';
+import { DEFAULT_AVATAR_DATA_URL } from './defaultAvatar';
 
 export const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 export const DEFAULT_ROUTE = '/todo';
@@ -121,6 +122,7 @@ export function createInitialState(now = new Date(), theme: Theme = 'green'): Ap
       timeZone: DEFAULT_TIME_ZONE,
       currency: 'CNY',
       birthdayNotifications: false,
+      avatarDataUrl: DEFAULT_AVATAR_DATA_URL,
     },
     todos: [],
     ledgerCategories: [incomeCategory, ...expenseCategories],
@@ -195,7 +197,7 @@ export function normalizeAppState(raw: unknown, preferredTheme?: Theme, preferre
       ...(record.settings ?? {}),
       theme,
       displayName: normalizeDisplayName(record.settings?.displayName ?? preferredDisplayName),
-      avatarDataUrl: normalizeAvatarDataUrl(record.settings?.avatarDataUrl),
+      avatarDataUrl: normalizeAvatarDataUrl(record.settings?.avatarDataUrl) ?? DEFAULT_AVATAR_DATA_URL,
     },
     todos: arrayOr(record.todos, fallback.todos),
     ledgerCategories: arrayOr(record.ledgerCategories, fallback.ledgerCategories),
