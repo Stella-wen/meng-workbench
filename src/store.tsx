@@ -42,6 +42,7 @@ import type {
   WorkCard,
   Writing,
 } from './types';
+import { DEFAULT_AVATAR_DATA_URL } from './defaultAvatar';
 
 const DATABASE_NAME = 'meng-workbench';
 const STATE_STORE = 'app-state';
@@ -49,6 +50,10 @@ const STATE_KEY = 'root';
 const THEME_KEY = 'meng-workbench:theme';
 const NAME_KEY = 'meng-workbench:name';
 const STATE_FALLBACK_KEY = 'meng-workbench:state';
+// 一次性种子：把内置头像写入现有数据，覆盖旧的默认/过期头像。
+// 用户之后手动更换的头像会写自己的值，不会再被覆盖。
+const AVATAR_SEED_KEY = 'meng-workbench:avatar-seed';
+const AVATAR_SEED_VALUE = 'portrait-20261209b';
 
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -287,6 +292,16 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       .then((stored) => {
         if (!active) return;
         const normalized = normalizeAppState(stored, readTheme(), readDisplayName());
+        // 一次性用内置头像覆盖旧头像（含浏览器里存过的旧照片）。
+        // 只在种子标记不匹配时执行一次，之后用户手动换的头像会被保留。
+        try {
+          if (localStorage.getItem(AVATAR_SEED_KEY) !== AVATAR_SEED_VALUE) {
+            normalized.settings.avatarDataUrl = DEFAULT_AVATAR_DATA_URL;
+            localStorage.setItem(AVATAR_SEED_KEY, AVATAR_SEED_VALUE);
+          }
+        } catch {
+          normalized.settings.avatarDataUrl = DEFAULT_AVATAR_DATA_URL;
+        }
         const date = toDateKey(new Date(), normalized.settings.timeZone);
         setState(ensureDailyCards(normalized, date));
         setStorageReady(true);
