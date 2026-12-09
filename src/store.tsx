@@ -44,7 +44,6 @@ import type {
 } from './types';
 
 const DATABASE_NAME = 'meng-workbench';
-const DATABASE_VERSION = 1;
 const STATE_STORE = 'app-state';
 const STATE_KEY = 'root';
 const THEME_KEY = 'meng-workbench:theme';
@@ -92,14 +91,35 @@ function openDatabase(): Promise<IDBDatabase> {
       reject(new Error('当前浏览器不支持 IndexedDB。'));
       return;
     }
-    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    // Do not pin a version: the database may already be at a higher version
+    // (e.g. 2). Opening with a lower version throws a VersionError.
+    const request = indexedDB.open(DATABASE_NAME);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STATE_STORE)) {
         database.createObjectStore(STATE_STORE);
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const database = request.result;
+      if (database.objectStoreNames.contains(STATE_STORE)) {
+        resolve(database);
+        return;
+      }
+      // Existing database without our store: reopen at the next version to
+      // create it. Reusing the current version would not fire onupgradeneeded.
+      const nextVersion = database.version + 1;
+      database.close();
+      const upgrade = indexedDB.open(DATABASE_NAME, nextVersion);
+      upgrade.onupgradeneeded = () => {
+        const target = upgrade.result;
+        if (!target.objectStoreNames.contains(STATE_STORE)) {
+          target.createObjectStore(STATE_STORE);
+        }
+      };
+      upgrade.onsuccess = () => resolve(upgrade.result);
+      upgrade.onerror = () => reject(upgrade.error ?? new Error('无法打开本地数据库。'));
+    };
     request.onerror = () => reject(request.error ?? new Error('无法打开本地数据库。'));
   });
 }
@@ -156,10 +176,10 @@ async function loadPersistedState(): Promise<unknown> {
     const database = await openDatabase();
     const stored = await readIndexedState(database);
     return stored === undefined ? readFallbackState() : stored;
-  } catch (error) {
-    const fallback = readFallbackState();
-    if (fallback !== undefined) return fallback;
-    throw error;
+  } catch {
+    // Never block hydration: fall back to localStorage (or a fresh state).
+    // Writes will retry IndexedDB and use localStorage if it still fails.
+    return readFallbackState();
   }
 }
 
