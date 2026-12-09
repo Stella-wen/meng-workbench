@@ -49,6 +49,7 @@ const STATE_STORE = 'app-state';
 const STATE_KEY = 'root';
 const THEME_KEY = 'meng-workbench:theme';
 const NAME_KEY = 'meng-workbench:name';
+const STATE_FALLBACK_KEY = 'meng-workbench:state';
 
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -103,28 +104,72 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-async function loadPersistedState(): Promise<unknown> {
-  const database = await openDatabase();
+function readFallbackState(): unknown {
+  try {
+    const raw = localStorage.getItem(STATE_FALLBACK_KEY);
+    return raw ? JSON.parse(raw) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeFallbackState(state: AppState): boolean {
+  try {
+    localStorage.setItem(STATE_FALLBACK_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readIndexedState(database: IDBDatabase): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STATE_STORE, 'readonly');
     const request = transaction.objectStore(STATE_STORE).get(STATE_KEY);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('无法读取本地数据。'));
     transaction.oncomplete = () => database.close();
+    transaction.onerror = () => database.close();
     transaction.onabort = () => database.close();
   });
 }
 
-async function writePersistedState(state: AppState): Promise<void> {
-  const database = await openDatabase();
+async function writeIndexedState(state: AppState, database: IDBDatabase): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STATE_STORE, 'readwrite');
     transaction.objectStore(STATE_STORE).put(state, STATE_KEY);
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error('无法保存本地数据。'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('本地保存已中止。'));
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('无法保存本地数据。'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('本地保存已中止。'));
+    };
   });
   database.close();
+}
+
+async function loadPersistedState(): Promise<unknown> {
+  try {
+    const database = await openDatabase();
+    const stored = await readIndexedState(database);
+    return stored === undefined ? readFallbackState() : stored;
+  } catch (error) {
+    const fallback = readFallbackState();
+    if (fallback !== undefined) return fallback;
+    throw error;
+  }
+}
+
+async function writePersistedState(state: AppState): Promise<void> {
+  try {
+    const database = await openDatabase();
+    await writeIndexedState(state, database);
+  } catch (error) {
+    if (!writeFallbackState(state)) throw error;
+  }
 }
 
 function enqueueWrite(state: AppState): Promise<void> {
