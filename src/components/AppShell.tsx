@@ -630,7 +630,7 @@ export function AppShell({ route, onRouteChange, children }: AppShellProps) {
 
         <div className="sidebar-footer">
           <span className={`save-indicator${storageError ? ' has-error' : ''}`} aria-hidden="true" />
-          <span>{storageError ? '保存异常' : hydrated ? '本地已保存' : '正在读取'}</span>
+          <span title={storageError ?? undefined}>{storageError ? '保存异常' : hydrated ? '本地已保存' : '正在读取'}</span>
         </div>
       </aside>
 
